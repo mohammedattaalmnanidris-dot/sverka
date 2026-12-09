@@ -1,0 +1,51 @@
+[
+ {
+  "offer_id": "KT-100",
+  "product_id": 100501,
+  "fbo": 16,
+  "reserved": 0,
+  "price": "1869"
+ },
+ {
+  "offer_id": "KT-101",
+  "product_id": 100502,
+  "fbo": 9,
+  "reserved": 0,
+  "price": "2419"
+ },
+ {
+  "offer_id": "MG-200",
+  "product_id": 100503,
+  "fbo": 118,
+  "reserved": 0,
+  "price": "349"
+ },
+ {
+  "offer_id": "BL-300",
+  "product_id": 100504,
+  "fbo": 0,
+  "reserved": 0,
+  "price": "3990"
+ },
+ {
+  "offer_id": "PN-400",
+  "product_id": 100505,
+  "fbo": 22,
+  "reserved": 2,
+  "price": "1809"
+ },
+ {
+  "offer_id": "PN-401",
+  "product_id": 100506,
+  "fbo": 20,
+  "reserved": 0,
+  "price": "1990"
+ },
+ {
+  "offer_id": "MG-201",
+  "product_id": 100507,
+  "fbo": 3,
+  "reserved": 0,
+  "price": "599"
+ }
+]

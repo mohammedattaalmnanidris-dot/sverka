@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сверка 1С / склад / Ozon</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2230; --muted:#687083; --line:#e2e5eb; --acc:#2453c9;
+          --crit:#c62828; --critbg:#fdecec; --warn:#a86400; --warnbg:#fff5e0; --ok:#1d8048 }
+  * { box-sizing:border-box } body { margin:0; font:14px/1.45 system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink) }
+  header { display:flex; align-items:center; gap:14px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line) }
+  header h1 { font-size:17px; margin:0 } main { max-width:1200px; margin:18px auto; padding:0 20px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:16px }
+  .btn { font:inherit; padding:7px 14px; border-radius:6px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer }
+  .btn.ghost { background:#fff; color:var(--acc) } .btn:disabled { opacity:.5 }
+  input, select { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:6px }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap }
+  table { width:100%; border-collapse:collapse; font-size:13px } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { color:var(--muted); font-weight:600 } tr.critical td { background:var(--critbg) } tr.warning td { background:var(--warnbg) }
+  tr.sel td { outline:2px solid var(--acc) } tbody tr { cursor:pointer }
+  .tag { padding:1px 7px; border-radius:10px; font-size:12px; background:#eef0f4 } .tag.ok { color:var(--ok); background:#e3f4ea } .tag.failed { color:var(--crit); background:var(--critbg) }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px } .kpi b { display:block; font-size:24px } .kpi span { color:var(--muted); font-size:13px }
+  .muted { color:var(--muted) } .grid { display:grid; grid-template-columns:320px 1fr; gap:16px } @media (max-width:900px) { .grid { grid-template-columns:1fr } }
+</style>
+</head>
+<body>
+<header><h1>Сверка остатков и цен: 1С · склад · Ozon</h1>
+  <div class="row" style="margin-left:auto"><input id="key" type="password" placeholder="X-API-Key" size="22"><button class="btn ghost" id="save">OK</button></div></header>
+<main>
+  <section class="card row"><button class="btn" id="run">Запустить сверку</button><span class="muted" id="status"></span></section>
+  <section class="card kpis" id="kpis"></section>
+  <div class="grid">
+    <section class="card"><h3>Запуски</h3><table><thead><tr><th>#</th><th>Когда</th><th>Статус</th><th>Расх.</th></tr></thead><tbody id="runs"></tbody></table></section>
+    <section class="card"><div class="row"><h3 style="margin:0">Расхождения</h3>
+      <select id="sev"><option value="">все</option><option value="critical">критичные</option><option value="warning">предупреждения</option><option value="info">инфо</option></select>
+      <a class="btn ghost" id="xlsx" href="#">Отчёт Excel</a></div>
+      <table><thead><tr><th>Артикул</th><th>Товар</th><th>Описание</th><th>1С</th><th>Склад</th><th>Ozon</th></tr></thead><tbody id="items"></tbody></table></section>
+  </div>
+  <section class="card"><h3>Запросы на изменение цены (решаются в Telegram)</h3>
+    <table><thead><tr><th>#</th><th>Артикул</th><th>Было → стало</th><th>Статус</th><th>Кто решил</th><th>Результат</th></tr></thead><tbody id="appr"></tbody></table></section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dt = v => v ? new Date(/[Z+]|-\d\d:\d\d$/.test(v) ? v : v + "Z").toLocaleString("ru-RU") : "";
+let KEY = localStorage.getItem("sv_key") || "", RUN = null;
+$("#key").value = KEY;
+$("#save").onclick = () => { KEY = $("#key").value.trim(); localStorage.setItem("sv_key", KEY); load(); };
+async function api(p, o = {}) {
+  const r = await fetch(p, {...o, headers: {"X-API-Key": KEY}});
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) { $("#status").textContent = b.detail || r.statusText; throw new Error(b.detail); }
+  return b;
+}
+async function load() {
+  const runs = await api("/api/runs");
+  $("#runs").innerHTML = runs.map(r => `<tr data-id="${r.id}" class="${r.id === RUN ? "sel" : ""}"><td>${r.id}</td><td>${dt(r.started_at)}</td>
+    <td><span class="tag ${r.status}">${r.status}</span></td><td>${r.counts ? r.counts.total : esc(r.error || "")}</td></tr>`).join("");
+  document.querySelectorAll("#runs tr").forEach(tr => tr.onclick = () => { RUN = +tr.dataset.id; load(); });
+  const okRun = runs.find(r => r.id === RUN) || runs.find(r => r.status === "ok");
+  if (okRun) { RUN = okRun.id; showRun(okRun); }
+  const ap = await api("/api/approvals");
+  $("#appr").innerHTML = ap.map(a => `<tr><td>${a.id}</td><td>${esc(a.sku)}</td><td>${a.old_value} → <b>${a.new_value}</b></td>
+    <td><span class="tag">${a.status}</span></td><td>${esc(a.decided_by)}</td><td>${esc(a.result)}</td></tr>`).join("") || "<tr><td colspan=6 class=muted>нет</td></tr>";
+}
+async function showRun(r) {
+  const c = r.counts || {};
+  $("#kpis").innerHTML = [["onec","позиций в 1С"],["wms","на складе"],["ozon","на Ozon"],["total","расхождений"],["critical","критичных"],["warning","предупреждений"]]
+    .map(([k, t]) => `<div class="kpi"><b>${c[k] ?? "—"}</b><span>${t}</span></div>`).join("");
+  const sev = $("#sev").value;
+  const items = r.status === "ok" ? await api(`/api/runs/${r.id}/discrepancies` + (sev ? `?severity=${sev}` : "")) : [];
+  $("#items").innerHTML = items.map(d => `<tr class="${d.severity}"><td>${esc(d.sku)}</td><td>${esc(d.name)}</td><td>${esc(d.details)}</td>
+    <td>${esc(d.onec_value)}</td><td>${esc(d.wms_value)}</td><td>${esc(d.mp_value)}</td></tr>`).join("") || "<tr><td colspan=6 class=muted>нет расхождений</td></tr>";
+  $("#xlsx").onclick = async e => { e.preventDefault();
+    const b = await (await fetch(`/api/runs/${r.id}/report`, {headers: {"X-API-Key": KEY}})).blob();
+    const a = Object.assign(document.createElement("a"), {href: URL.createObjectURL(b), download: `sverka_${r.id}.xlsx`}); a.click(); };
+}
+$("#sev").onchange = load;
+$("#run").onclick = async () => { $("#run").disabled = true; $("#status").textContent = "Сверка выполняется…";
+  try { const r = await api("/api/runs", {method: "POST"}); RUN = r.run_id;
+    $("#status").textContent = r.status === "ok" ? `Готово: ${r.total} расхождений` : `Ошибка: ${r.error}`; await load(); }
+  finally { $("#run").disabled = false; } };
+if (KEY) load();
+</script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+# web: dashboard/API · worker: schedule + Telegram bot · ozon-mock: demo stand-in for the Ozon API
+# For real Ozon remove ozon-mock and set SVERKA_OZON_URL=https://api-seller.ozon.ru in .env
+x-app: &app
+  build: .
+  env_file: .env
+  volumes:
+    - ./data:/app/data
+    - ./logs:/app/logs
+    - ./reports:/app/reports
+    - ${SVERKA_1C_DIR:-./samples}:/app/samples        # folder where 1С drops its export
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    ports: ["127.0.0.1:8030:8030"]
+  worker:
+    <<: *app
+    command: ["python", "-m", "app", "worker"]
+  ozon-mock:
+    <<: *app
+    command: ["uvicorn", "mock.ozon_mock:app", "--host", "0.0.0.0", "--port", "8031"]
